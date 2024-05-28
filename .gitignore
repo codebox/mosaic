@@ -2,3 +2,4 @@
 ENV
 *.jpg
 *.jpeg
+.DS_Store

@@ -1,12 +1,18 @@
 import sys
 import os, os.path
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageStat
 from multiprocessing import Process, Queue, cpu_count
+import numpy as np
+from skimage.metrics import structural_similarity as ssim
+import imagehash
 
-# Change these 3 config parameters to suit your needs...
+# Change these 4 config parameters to suit your needs...
 TILE_SIZE      = 50		# height/width of mosaic tiles in pixels
 TILE_MATCH_RES = 5		# tile matching resolution (higher values give better fit but require more processing)
 ENLARGEMENT    = 8		# the mosaic image will be this many times wider and taller than the original
+ADJUST_COLORS  = 1		# set non-zero value to adjust each tile's color balance to the target fragment
+
+REPORT_STATS   = 0		# set non-zero value to print the similarity statistics in the end
 
 TILE_BLOCK_SIZE = TILE_SIZE / max(min(TILE_MATCH_RES, TILE_SIZE), 1)
 WORKER_COUNT = max(cpu_count() - 1, 1)
@@ -140,18 +146,49 @@ class ProgressCounter:
 
 class MosaicImage:
 	def __init__(self, original_img):
+		self.original_img = original_img
 		self.image = Image.new(original_img.mode, original_img.size)
 		self.x_tile_count = int(original_img.size[0] / TILE_SIZE)
 		self.y_tile_count = int(original_img.size[1] / TILE_SIZE)
 		self.total_tiles  = self.x_tile_count * self.y_tile_count
 
+	def adjust_colors(self, tile_img, target_box):
+		target_fragment = self.original_img.crop(target_box)
+		tile_levels = ImageStat.Stat(tile_img).mean
+		target_levels = ImageStat.Stat(target_fragment).mean
+
+		# Compute the color level scaling factors for R, G, B channels
+		level_factors = [1.0 if tile == 0 else trg / tile for trg, tile in zip(target_levels, tile_levels)]
+		# Construct the colors map suitable for Image.point()
+		levels_map = [min(255, int(i * level_factors[ch])) for ch in range(3) for i in range(256)]
+
+		return tile_img.point(levels_map)
+
 	def add_tile(self, tile_data, coords):
 		img = Image.new('RGB', (TILE_SIZE, TILE_SIZE))
 		img.putdata(tile_data)
+		if ADJUST_COLORS:
+			img = self.adjust_colors(img, coords)
 		self.image.paste(img, coords)
 
 	def save(self, path):
 		self.image.save(path)
+
+def mse(image1, image2):
+	arr1 = np.array(image1)
+	arr2 = np.array(image2)
+	return np.mean((arr1 - arr2) ** 2)
+
+def strucSimilarity(image1, image2):
+	arr1 = np.array(image1.convert('L'))
+	arr2 = np.array(image2.convert('L'))
+	score = ssim(arr1, arr2, win_size=5)
+	return score
+
+def hashDiff(image1, image2):
+	hash1 = imagehash.phash(image1)
+	hash2 = imagehash.phash(image2)
+	return abs(hash1 - hash2)
 
 def build_mosaic(result_queue, all_tile_data_large, original_img_large):
 	mosaic = MosaicImage(original_img_large)
@@ -174,6 +211,11 @@ def build_mosaic(result_queue, all_tile_data_large, original_img_large):
 
 	mosaic.save(OUT_FILE)
 	print('\nFinished, output is in', OUT_FILE)
+	
+	if REPORT_STATS:
+		print("MSE: {:.2f}".format(mse(original_img_large, mosaic.image)))
+		print("Structural similarity: {:.2f}".format(strucSimilarity(original_img_large, mosaic.image)))
+		print("Perceptual hash difference: {:.2f}".format(hashDiff(original_img_large, mosaic.image)))
 
 def compose(original_img, tiles):
 	print('Building mosaic, press Ctrl-C to abort...')
