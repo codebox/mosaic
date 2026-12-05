@@ -17,6 +17,11 @@ For example:
 <pre>python mosaic.py game_of_thrones_poster.jpg /home/admin/images/screenshots
 </pre>
 
+Or, if you want to use the included plain color tiles for pixel art effect (you can generate your own palette by modifying [the generation script](extras/gen_colors_rgb.py)):
+
+<pre>python mosaic.py game_of_thrones_poster.jpg images/colors
+</pre>
+
 The images below show an example of how the mosaic tiles are matched to the details of the original image:
 
 ![Mosaic Image](https://codebox.net/assets/images/mosaic/mosaic_small.jpg)  
