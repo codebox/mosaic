@@ -75,7 +75,7 @@ class TargetImage:
 		if w_diff or h_diff:
 			large_img = large_img.crop((w_diff, h_diff, w - w_diff, h - h_diff))
 
-		small_img = large_img.resize((int(w/TILE_BLOCK_SIZE), int(h/TILE_BLOCK_SIZE)), Image.LANCZOS)
+		small_img = large_img.resize((int(large_img.size[0]/TILE_BLOCK_SIZE), int(large_img.size[1]/TILE_BLOCK_SIZE)), Image.LANCZOS)
 
 		image_data = (large_img.convert('RGB'), small_img.convert('RGB'))
 
