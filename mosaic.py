@@ -64,7 +64,7 @@ class TargetImage:
 
 	def get_data(self):
 		print('Processing main image...')
-		img = Image.open(self.image_path)
+		img = ImageOps.exif_transpose(Image.open(self.image_path))
 		w = img.size[0] * ENLARGEMENT
 		h = img.size[1]	* ENLARGEMENT
 		large_img = img.resize((w, h), Image.LANCZOS)
